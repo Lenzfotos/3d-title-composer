@@ -40,6 +40,10 @@ export class SceneManager {
   private elementsById = new Map<string, Element>(); // base state from last sync
   private lastSelectedId: string | null = null;
   private animating = false;
+  private recording = false;
+  private recPrevPixelRatio = 1;
+  private recPrevClearColor = new THREE.Color();
+  private recPrevClearAlpha = 0;
   private raycaster = new THREE.Raycaster();
   private host: HTMLElement;
   private running = true;
@@ -192,6 +196,7 @@ export class SceneManager {
   }
 
   private resize() {
+    if (this.recording) return; // don't let layout changes clobber capture size
     const w = this.host.clientWidth || 1;
     const h = this.host.clientHeight || 1;
     // updateStyle=true so the canvas CSS size matches the container; the drawing
@@ -448,6 +453,33 @@ export class SceneManager {
     this.renderer.setPixelRatio(prevPixelRatio);
     this.renderer.setSize(prevSize.x, prevSize.y); // restore CSS size too
     return url;
+  }
+
+  /**
+   * Reconfigure the live renderer for WebM capture: render at `height` (width
+   * derived from the camera aspect) over an optional solid background, instead
+   * of the viewport's pixel ratio and transparent clear. The render loop keeps
+   * drawing into the same canvas, so captureStream picks up these frames.
+   * Reuses the main GL context so lighting/IBL match the viewport exactly.
+   */
+  beginRecording(height: number, bg: string | null) {
+    this.recording = true;
+    this.recPrevPixelRatio = this.renderer.getPixelRatio();
+    this.renderer.getClearColor(this.recPrevClearColor);
+    this.recPrevClearAlpha = this.renderer.getClearAlpha();
+
+    const w = Math.max(2, Math.round(height * this.camera.aspect));
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(w, height, false);
+    if (bg) this.renderer.setClearColor(new THREE.Color(bg), 1);
+    else this.renderer.setClearColor(0x000000, 0);
+  }
+
+  endRecording() {
+    this.recording = false;
+    this.renderer.setClearColor(this.recPrevClearColor, this.recPrevClearAlpha);
+    this.renderer.setPixelRatio(this.recPrevPixelRatio);
+    this.resize(); // restore size + camera aspect from the container
   }
 
   dispose() {

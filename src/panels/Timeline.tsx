@@ -23,6 +23,9 @@ export function Timeline() {
   const hasAnimation = useStore((s) => s.elements.some((e) => e.animation?.tracks.length));
 
   const [recording, setRecording] = useState(false);
+  const [webmHeight, setWebmHeight] = useState<number>(1080);
+  const [webmBg, setWebmBg] = useState('#101014');
+  const [transparent, setTransparent] = useState(false);
 
   const exportWebM = async () => {
     const manager = getManager();
@@ -36,6 +39,7 @@ export function Timeline() {
 
     setRecording(true);
     manager.setGizmoVisible(false);
+    manager.beginRecording(webmHeight, transparent ? null : webmBg);
     if (st.loop) st.toggleLoop(); // play once, don't wrap
     st.setPlayhead(0);
     st.play();
@@ -50,6 +54,7 @@ export function Timeline() {
       s2.pause();
       s2.setPlayhead(prevPlayhead);
       if (s2.loop !== prevLoop) s2.toggleLoop();
+      manager.endRecording();
       manager.setGizmoVisible(true);
       setRecording(false);
     }
@@ -79,14 +84,35 @@ export function Timeline() {
             onChange={(e) => setDuration(parseFloat(e.target.value) || 0.2)}
           />
         </label>
-        <button
-          className="webm-btn"
-          disabled={recording || !hasAnimation}
-          title={hasAnimation ? 'Record the animation to a WebM file' : 'Apply a preset to an element first'}
-          onClick={exportWebM}
-        >
-          {recording ? '● Recording…' : '⤓ WebM'}
-        </button>
+        <div className="webm-cluster">
+          <select value={webmHeight} onChange={(e) => setWebmHeight(Number(e.target.value))} title="WebM resolution">
+            {[720, 1080, 1440].map((h) => (
+              <option key={h} value={h}>
+                {h}p
+              </option>
+            ))}
+          </select>
+          <label className="webm-bg" title="Background (WebM can't be transparent)">
+            <input
+              type="color"
+              value={webmBg}
+              disabled={transparent}
+              onChange={(e) => setWebmBg(e.target.value)}
+            />
+          </label>
+          <label className="webm-transp" title="Best-effort transparency (most players show it opaque)">
+            <input type="checkbox" checked={transparent} onChange={(e) => setTransparent(e.target.checked)} />
+            transp.
+          </label>
+          <button
+            className="webm-btn"
+            disabled={recording || !hasAnimation}
+            title={hasAnimation ? 'Record the animation to a WebM file' : 'Apply a preset to an element first'}
+            onClick={exportWebM}
+          >
+            {recording ? '● Recording…' : '⤓ WebM'}
+          </button>
+        </div>
       </div>
 
       <input
