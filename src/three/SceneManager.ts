@@ -1,0 +1,216 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import type { Element, TextElement } from '../types';
+import { buildTextGeometry, loadFont } from './textGeometry';
+import { fontUrl } from '../fonts';
+
+const DEG = Math.PI / 180;
+
+interface Entry {
+  mesh: THREE.Mesh;
+  signature: string;
+  buildToken: number;
+}
+
+function geomSignature(el: TextElement): string {
+  const t = el.text;
+  return [t.content, t.font, t.fontSize, t.lineHeight, t.align, el.depth.extrude, el.depth.bevel].join('|');
+}
+
+export class SceneManager {
+  readonly scene = new THREE.Scene();
+  private renderer: THREE.WebGLRenderer;
+  private camera: THREE.PerspectiveCamera;
+  private controls: OrbitControls;
+  private entries = new Map<string, Entry>();
+  private raycaster = new THREE.Raycaster();
+  private host: HTMLElement;
+  private running = true;
+  private resizeObserver: ResizeObserver;
+  private onSelect: (id: string | null) => void;
+
+  constructor(host: HTMLElement, onSelect: (id: string | null) => void) {
+    this.host = host;
+    this.onSelect = onSelect;
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      preserveDrawingBuffer: true,
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setClearColor(0x000000, 0); // transparent
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    host.appendChild(this.renderer.domElement);
+
+    this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+    this.camera.position.set(0, 0, 6);
+
+    // Image-based lighting so metalness reads as real reflections.
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+    const key = new THREE.DirectionalLight(0xffffff, 2.0);
+    key.position.set(3, 5, 6);
+    this.scene.add(key);
+    const fill = new THREE.DirectionalLight(0xffffff, 0.6);
+    fill.position.set(-4, -2, 2);
+    this.scene.add(fill);
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.3));
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+
+    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver.observe(host);
+    this.resize();
+
+    this.renderer.domElement.addEventListener('pointerdown', this.onPointerDown);
+
+    const loop = () => {
+      if (!this.running) return;
+      this.controls.update();
+      this.renderer.render(this.scene, this.camera);
+      requestAnimationFrame(loop);
+    };
+    loop();
+  }
+
+  private pointerStart = { x: 0, y: 0 };
+  private onPointerDown = (e: PointerEvent) => {
+    this.pointerStart = { x: e.clientX, y: e.clientY };
+    const up = (ue: PointerEvent) => {
+      this.renderer.domElement.removeEventListener('pointerup', up);
+      const dist = Math.hypot(ue.clientX - this.pointerStart.x, ue.clientY - this.pointerStart.y);
+      if (dist < 4) this.pickAt(ue);
+    };
+    this.renderer.domElement.addEventListener('pointerup', up);
+  };
+
+  private pickAt(e: PointerEvent) {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((e.clientX - rect.left) / rect.width) * 2 - 1,
+      -((e.clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const meshes = [...this.entries.values()].map((en) => en.mesh).filter((m) => m.visible);
+    const hits = this.raycaster.intersectObjects(meshes, false);
+    this.onSelect(hits.length ? (hits[0].object.userData.id as string) : null);
+  }
+
+  private resize() {
+    const w = this.host.clientWidth || 1;
+    const h = this.host.clientHeight || 1;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Reconcile the Three scene with the element list from the store. */
+  sync(elements: Element[], selectedId: string | null) {
+    const seen = new Set<string>();
+
+    for (const el of elements) {
+      seen.add(el.id);
+      let entry = this.entries.get(el.id);
+
+      if (!entry) {
+        const mesh = new THREE.Mesh(
+          new THREE.BufferGeometry(),
+          new THREE.MeshStandardMaterial(),
+        );
+        mesh.userData.id = el.id;
+        this.scene.add(mesh);
+        entry = { mesh, signature: '', buildToken: 0 };
+        this.entries.set(el.id, entry);
+      }
+
+      this.applyTransform(entry.mesh, el);
+      this.applyMaterial(entry.mesh, el, selectedId === el.id);
+      entry.mesh.visible = el.visible;
+      entry.mesh.renderOrder = el.zOrder;
+
+      if (el.type === 'text') {
+        const sig = geomSignature(el);
+        if (sig !== entry.signature) {
+          entry.signature = sig;
+          this.rebuildTextGeometry(el, entry);
+        }
+      }
+    }
+
+    for (const [id, entry] of this.entries) {
+      if (!seen.has(id)) {
+        this.scene.remove(entry.mesh);
+        entry.mesh.geometry.dispose();
+        (entry.mesh.material as THREE.Material).dispose();
+        this.entries.delete(id);
+      }
+    }
+  }
+
+  private async rebuildTextGeometry(el: TextElement, entry: Entry) {
+    const token = ++entry.buildToken;
+    try {
+      const font = await loadFont(fontUrl(el.text.font));
+      if (entry.buildToken !== token) return; // superseded by a newer edit
+      const geom = buildTextGeometry(font, { text: el.text, depth: el.depth });
+      const old = entry.mesh.geometry;
+      entry.mesh.geometry = geom;
+      old.dispose();
+    } catch (err) {
+      console.error('Text geometry build failed', err);
+    }
+  }
+
+  private applyTransform(mesh: THREE.Mesh, el: Element) {
+    const t = el.transform;
+    mesh.position.set(t.x, t.y, t.z);
+    mesh.rotation.set(t.rotX * DEG, t.rotY * DEG, t.rotZ * DEG);
+    mesh.scale.setScalar(t.scale);
+  }
+
+  private applyMaterial(mesh: THREE.Mesh, el: Element, selected: boolean) {
+    const mat = mesh.material as THREE.MeshStandardMaterial;
+    mat.color.set(el.material.color);
+    mat.metalness = el.material.metalness;
+    mat.roughness = el.material.roughness;
+    mat.emissive.set(selected ? 0x223355 : 0x000000);
+    mat.emissiveIntensity = selected ? 0.6 : 0;
+    mat.needsUpdate = true;
+  }
+
+  /** Render the composed scene to a transparent PNG data URL at a given height. */
+  exportPNG(height: number): string {
+    const aspect = this.camera.aspect;
+    const w = Math.round(height * aspect);
+    const h = height;
+    const prevSize = new THREE.Vector2();
+    this.renderer.getSize(prevSize);
+    const prevPixelRatio = this.renderer.getPixelRatio();
+
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(w, h, false);
+    this.renderer.render(this.scene, this.camera);
+    const url = this.renderer.domElement.toDataURL('image/png');
+
+    this.renderer.setPixelRatio(prevPixelRatio);
+    this.renderer.setSize(prevSize.x, prevSize.y, false);
+    return url;
+  }
+
+  dispose() {
+    this.running = false;
+    this.resizeObserver.disconnect();
+    this.renderer.domElement.removeEventListener('pointerdown', this.onPointerDown);
+    this.controls.dispose();
+    for (const entry of this.entries.values()) {
+      entry.mesh.geometry.dispose();
+      (entry.mesh.material as THREE.Material).dispose();
+    }
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+  }
+}

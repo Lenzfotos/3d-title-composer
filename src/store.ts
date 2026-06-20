@@ -1,0 +1,134 @@
+import { create } from 'zustand';
+import {
+  DEFAULT_DEPTH,
+  DEFAULT_MATERIAL,
+  DEFAULT_TRANSFORM,
+  type Depth,
+  type Element,
+  type Material,
+  type TextData,
+  type TextElement,
+  type Transform,
+} from './types';
+import { DEFAULT_FONT_ID } from './fonts';
+
+let counter = 0;
+const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${counter++}`;
+
+interface SceneStore {
+  elements: Element[];
+  selectedId: string | null;
+
+  addText: () => string;
+  removeElement: (id: string) => void;
+  select: (id: string | null) => void;
+
+  updateTransform: (id: string, patch: Partial<Transform>) => void;
+  updateDepth: (id: string, patch: Partial<Depth>) => void;
+  updateMaterial: (id: string, patch: Partial<Material>) => void;
+  updateText: (id: string, patch: Partial<TextData>) => void;
+
+  setVisible: (id: string, visible: boolean) => void;
+  setLocked: (id: string, locked: boolean) => void;
+  reorder: (from: number, to: number) => void;
+
+  selected: () => Element | undefined;
+}
+
+function patchElement(
+  elements: Element[],
+  id: string,
+  fn: (el: Element) => Element,
+): Element[] {
+  return elements.map((el) => (el.id === id ? fn(el) : el));
+}
+
+export const useStore = create<SceneStore>((set, get) => ({
+  elements: [],
+  selectedId: null,
+
+  addText: () => {
+    const id = newId('text');
+    const el: TextElement = {
+      id,
+      type: 'text',
+      transform: { ...DEFAULT_TRANSFORM },
+      depth: { ...DEFAULT_DEPTH },
+      material: { ...DEFAULT_MATERIAL },
+      zOrder: get().elements.length,
+      locked: false,
+      visible: true,
+      text: {
+        content: 'TITLE',
+        font: DEFAULT_FONT_ID,
+        fontSize: 1,
+        lineHeight: 1.2,
+        align: 'center',
+      },
+    };
+    set((s) => ({ elements: [...s.elements, el], selectedId: id }));
+    return id;
+  },
+
+  removeElement: (id) =>
+    set((s) => ({
+      elements: s.elements.filter((e) => e.id !== id),
+      selectedId: s.selectedId === id ? null : s.selectedId,
+    })),
+
+  select: (id) => set({ selectedId: id }),
+
+  updateTransform: (id, patch) =>
+    set((s) => ({
+      elements: patchElement(s.elements, id, (el) => ({
+        ...el,
+        transform: { ...el.transform, ...patch },
+      })),
+    })),
+
+  updateDepth: (id, patch) =>
+    set((s) => ({
+      elements: patchElement(s.elements, id, (el) => ({
+        ...el,
+        depth: { ...el.depth, ...patch },
+      })),
+    })),
+
+  updateMaterial: (id, patch) =>
+    set((s) => ({
+      elements: patchElement(s.elements, id, (el) => ({
+        ...el,
+        material: { ...el.material, ...patch },
+      })),
+    })),
+
+  updateText: (id, patch) =>
+    set((s) => ({
+      elements: patchElement(s.elements, id, (el) =>
+        el.type === 'text' ? { ...el, text: { ...el.text, ...patch } } : el,
+      ),
+    })),
+
+  setVisible: (id, visible) =>
+    set((s) => ({
+      elements: patchElement(s.elements, id, (el) => ({ ...el, visible })),
+    })),
+
+  setLocked: (id, locked) =>
+    set((s) => ({
+      elements: patchElement(s.elements, id, (el) => ({ ...el, locked })),
+    })),
+
+  reorder: (from, to) =>
+    set((s) => {
+      const next = [...s.elements];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return { elements: next.map((e, i) => ({ ...e, zOrder: i })) };
+    }),
+
+  selected: () => {
+    const { elements, selectedId } = get();
+    return elements.find((e) => e.id === selectedId);
+  },
+}));
