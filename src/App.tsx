@@ -1,4 +1,5 @@
 import { useStore } from './store';
+import { ErrorBoundary } from './ErrorBoundary';
 import { ControlPanel } from './panels/ControlPanel';
 import { LayersPanel } from './panels/LayersPanel';
 import { Timeline } from './panels/Timeline';
@@ -22,7 +23,9 @@ export function App() {
       </header>
       <div className="workspace">
         <ControlPanel />
-        <Viewport />
+        <ErrorBoundary label="Viewport">
+          <Viewport />
+        </ErrorBoundary>
         <LayersPanel />
       </div>
       {animationMode && <Timeline />}

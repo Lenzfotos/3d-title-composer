@@ -126,6 +126,22 @@ export class SceneManager {
     this.gizmo.setMode(mode);
   }
 
+  // three r169's TransformControls.dispose() calls this.traverse(), which no
+  // longer exists (it isn't an Object3D), so it throws. Disconnect listeners and
+  // free the helper's GPU resources ourselves instead.
+  private disposeGizmo() {
+    this.gizmo.detach();
+    this.gizmo.disconnect();
+    this.gizmoHelper.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      mesh.geometry?.dispose();
+      const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
+      if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+      else mat?.dispose();
+    });
+    this.scene.remove(this.gizmoHelper);
+  }
+
   private writeBackTransform() {
     const obj = this.gizmo.object;
     if (!obj || !this.attachedId) return;
@@ -169,7 +185,9 @@ export class SceneManager {
   private resize() {
     const w = this.host.clientWidth || 1;
     const h = this.host.clientHeight || 1;
-    this.renderer.setSize(w, h, false);
+    // updateStyle=true so the canvas CSS size matches the container; the drawing
+    // buffer is scaled by pixelRatio internally. (false here overflows at dpr>1.)
+    this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -419,7 +437,7 @@ export class SceneManager {
 
     this.gizmoHelper.visible = gizmoWasVisible;
     this.renderer.setPixelRatio(prevPixelRatio);
-    this.renderer.setSize(prevSize.x, prevSize.y, false);
+    this.renderer.setSize(prevSize.x, prevSize.y); // restore CSS size too
     return url;
   }
 
@@ -427,8 +445,7 @@ export class SceneManager {
     this.running = false;
     this.resizeObserver.disconnect();
     this.renderer.domElement.removeEventListener('pointerdown', this.onPointerDown);
-    this.gizmo.detach();
-    this.gizmo.dispose();
+    this.disposeGizmo();
     this.controls.dispose();
     for (const entry of this.entries.values()) {
       entry.mesh.geometry.dispose();
