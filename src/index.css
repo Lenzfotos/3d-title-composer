@@ -91,6 +91,38 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .export { display: flex; flex-direction: column; gap: 8px; }
 
+/* Material presets + textures */
+.presets { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 12px; }
+button.chip { padding: 4px 9px; font-size: 11px; border-radius: 12px; }
+
+.tex-row { gap: 10px; }
+.tex-slot { display: flex; flex-direction: column; gap: 5px; flex: 1; }
+.upload-btn {
+  display: inline-block;
+  text-align: center;
+  cursor: pointer;
+  background: var(--panel-2);
+  border: 1px dashed var(--line);
+  border-radius: 5px;
+  padding: 7px 8px;
+  font-size: 12px;
+}
+.upload-btn:hover { border-color: var(--muted); }
+.upload-btn.block { display: block; }
+button.small-btn { padding: 3px 8px; font-size: 11px; }
+
+.reference { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 6px; }
+.swatches { display: flex; gap: 6px; margin: 8px 0; }
+button.swatch {
+  width: 30px;
+  height: 30px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 0;
+  cursor: pointer;
+}
+button.swatch:hover { transform: scale(1.08); }
+
 /* Viewport */
 .viewport { position: relative; min-height: 0; }
 .viewport-canvas {

@@ -4,6 +4,7 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Element, TextElement, Transform } from '../types';
 import { buildTextGeometry, loadFont } from './textGeometry';
+import { loadTexture } from './textures';
 import { fontUrl } from '../fonts';
 
 const DEG = Math.PI / 180;
@@ -15,6 +16,8 @@ interface Entry {
   mesh: THREE.Mesh;
   signature: string;
   buildToken: number;
+  texUrl?: string; // last-applied color map url
+  normUrl?: string; // last-applied normal map url
 }
 
 function geomSignature(el: TextElement): string {
@@ -187,6 +190,7 @@ export class SceneManager {
 
       this.applyTransform(entry.mesh, el);
       this.applyMaterial(entry.mesh, el, selectedId === el.id);
+      this.applyTextures(entry, el);
       entry.mesh.visible = el.visible;
       entry.mesh.renderOrder = el.zOrder;
 
@@ -257,6 +261,41 @@ export class SceneManager {
     mat.emissive.set(selected ? 0x223355 : 0x000000);
     mat.emissiveIntensity = selected ? 0.6 : 0;
     mat.needsUpdate = true;
+  }
+
+  /** Apply/clear color + normal maps, loading lazily and ignoring stale loads. */
+  private applyTextures(entry: Entry, el: Element) {
+    const mat = entry.mesh.material as THREE.MeshStandardMaterial;
+
+    const tex = el.material.texture;
+    if (tex !== entry.texUrl) {
+      entry.texUrl = tex;
+      if (tex) {
+        loadTexture(tex, true).then((t) => {
+          if (entry.texUrl !== tex) return; // superseded
+          mat.map = t;
+          mat.needsUpdate = true;
+        });
+      } else {
+        mat.map = null;
+        mat.needsUpdate = true;
+      }
+    }
+
+    const norm = el.material.normalMap;
+    if (norm !== entry.normUrl) {
+      entry.normUrl = norm;
+      if (norm) {
+        loadTexture(norm, false).then((t) => {
+          if (entry.normUrl !== norm) return; // superseded
+          mat.normalMap = t;
+          mat.needsUpdate = true;
+        });
+      } else {
+        mat.normalMap = null;
+        mat.needsUpdate = true;
+      }
+    }
   }
 
   /** Render the composed scene to a transparent PNG data URL at a given height. */

@@ -2,6 +2,7 @@ import { useStore } from '../store';
 import { FONTS } from '../fonts';
 import { Slider } from './Slider';
 import { ExportControls } from './ExportControls';
+import { MaterialControls } from './MaterialControls';
 import type { TextElement } from '../types';
 
 export function ControlPanel() {
@@ -34,7 +35,6 @@ function SceneControls() {
 function TextControls({ element }: { element: TextElement }) {
   const updateText = useStore((s) => s.updateText);
   const updateDepth = useStore((s) => s.updateDepth);
-  const updateMaterial = useStore((s) => s.updateMaterial);
   const updateTransform = useStore((s) => s.updateTransform);
   const id = element.id;
   const { text, depth, material, transform } = element;
@@ -85,12 +85,7 @@ function TextControls({ element }: { element: TextElement }) {
       <Slider label="Bevel" value={depth.bevel} min={0} max={0.2} step={0.005} onChange={(v) => updateDepth(id, { bevel: v })} />
 
       <h3>Material</h3>
-      <label className="field">
-        <span className="field-label">Color</span>
-        <input type="color" value={material.color} onChange={(e) => updateMaterial(id, { color: e.target.value })} />
-      </label>
-      <Slider label="Metalness" value={material.metalness} min={0} max={1} step={0.01} onChange={(v) => updateMaterial(id, { metalness: v })} />
-      <Slider label="Roughness" value={material.roughness} min={0} max={1} step={0.01} onChange={(v) => updateMaterial(id, { roughness: v })} />
+      <MaterialControls id={id} material={material} />
 
       <h3>Transform</h3>
       <Slider label="Pos X" value={transform.x} min={-5} max={5} step={0.05} onChange={(v) => updateTransform(id, { x: v })} />
