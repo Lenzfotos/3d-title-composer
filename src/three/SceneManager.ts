@@ -126,6 +126,15 @@ export class SceneManager {
     this.gizmo.setMode(mode);
   }
 
+  /** The WebGL canvas — used by WebM capture. */
+  get canvas(): HTMLCanvasElement {
+    return this.renderer.domElement;
+  }
+
+  setGizmoVisible(visible: boolean) {
+    this.gizmoHelper.visible = visible;
+  }
+
   // three r169's TransformControls.dispose() calls this.traverse(), which no
   // longer exists (it isn't an Object3D), so it throws. Disconnect listeners and
   // free the helper's GPU resources ourselves instead.

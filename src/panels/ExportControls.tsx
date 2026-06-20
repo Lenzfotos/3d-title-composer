@@ -1,10 +1,6 @@
 import { useState } from 'react';
 import { exportScenePNG, PNG_RESOLUTIONS, type PngResolution } from '../export/png';
-import type { SceneManager } from '../three/SceneManager';
-
-function getManager(): SceneManager | undefined {
-  return (window as unknown as { __scene?: SceneManager }).__scene;
-}
+import { getManager } from '../three/handle';
 
 export function ExportControls() {
   const [res, setRes] = useState<PngResolution>(1080);

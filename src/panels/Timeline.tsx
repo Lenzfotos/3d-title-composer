@@ -1,5 +1,8 @@
+import { useState } from 'react';
 import { useStore } from '../store';
 import { PRESETS } from '../animation/presets';
+import { getManager } from '../three/handle';
+import { isWebMSupported, recordCanvas, downloadBlob } from '../export/webm';
 import type { Element } from '../types';
 
 export function Timeline() {
@@ -17,6 +20,40 @@ export function Timeline() {
   const clearAnimation = useStore((s) => s.clearAnimation);
 
   const selected = useStore((s) => s.elements.find((e) => e.id === s.selectedId));
+  const hasAnimation = useStore((s) => s.elements.some((e) => e.animation?.tracks.length));
+
+  const [recording, setRecording] = useState(false);
+
+  const exportWebM = async () => {
+    const manager = getManager();
+    if (!manager || !isWebMSupported()) {
+      alert('WebM recording is not supported in this browser.');
+      return;
+    }
+    const st = useStore.getState();
+    const prevPlayhead = st.playhead;
+    const prevLoop = st.loop;
+
+    setRecording(true);
+    manager.setGizmoVisible(false);
+    if (st.loop) st.toggleLoop(); // play once, don't wrap
+    st.setPlayhead(0);
+    st.play();
+    try {
+      const blob = await recordCanvas(manager.canvas, 30, st.duration * 1000 + 200);
+      downloadBlob(blob, 'animation.webm');
+    } catch (err) {
+      console.error('WebM export failed', err);
+      alert((err as Error).message);
+    } finally {
+      const s2 = useStore.getState();
+      s2.pause();
+      s2.setPlayhead(prevPlayhead);
+      if (s2.loop !== prevLoop) s2.toggleLoop();
+      manager.setGizmoVisible(true);
+      setRecording(false);
+    }
+  };
 
   return (
     <div className="timeline">
@@ -42,6 +79,14 @@ export function Timeline() {
             onChange={(e) => setDuration(parseFloat(e.target.value) || 0.2)}
           />
         </label>
+        <button
+          className="webm-btn"
+          disabled={recording || !hasAnimation}
+          title={hasAnimation ? 'Record the animation to a WebM file' : 'Apply a preset to an element first'}
+          onClick={exportWebM}
+        >
+          {recording ? '● Recording…' : '⤓ WebM'}
+        </button>
       </div>
 
       <input
