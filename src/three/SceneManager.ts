@@ -1,11 +1,15 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import type { Element, TextElement } from '../types';
+import type { Element, TextElement, Transform } from '../types';
 import { buildTextGeometry, loadFont } from './textGeometry';
 import { fontUrl } from '../fonts';
 
 const DEG = Math.PI / 180;
+const RAD = 180 / Math.PI;
+
+export type GizmoMode = 'translate' | 'rotate' | 'scale';
 
 interface Entry {
   mesh: THREE.Mesh;
@@ -23,16 +27,26 @@ export class SceneManager {
   private renderer: THREE.WebGLRenderer;
   private camera: THREE.PerspectiveCamera;
   private controls: OrbitControls;
+  private gizmo!: TransformControls;
+  private gizmoHelper!: THREE.Object3D;
+  private attachedId: string | null = null;
+  private draggedDuringPointer = false;
   private entries = new Map<string, Entry>();
   private raycaster = new THREE.Raycaster();
   private host: HTMLElement;
   private running = true;
   private resizeObserver: ResizeObserver;
   private onSelect: (id: string | null) => void;
+  private onTransform: (id: string, patch: Partial<Transform>) => void;
 
-  constructor(host: HTMLElement, onSelect: (id: string | null) => void) {
+  constructor(
+    host: HTMLElement,
+    onSelect: (id: string | null) => void,
+    onTransform: (id: string, patch: Partial<Transform>) => void,
+  ) {
     this.host = host;
     this.onSelect = onSelect;
+    this.onTransform = onTransform;
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -62,6 +76,8 @@ export class SceneManager {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
 
+    this.setupGizmo();
+
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(host);
     this.resize();
@@ -77,13 +93,55 @@ export class SceneManager {
     loop();
   }
 
+  private setupGizmo() {
+    this.gizmo = new TransformControls(this.camera, this.renderer.domElement);
+    this.gizmo.setSpace('local');
+
+    // Don't let the camera orbit while dragging a handle, and remember that a
+    // drag happened so the pointerup doesn't also fire a click-select.
+    this.gizmo.addEventListener('dragging-changed', (e) => {
+      this.controls.enabled = !e.value;
+      if (e.value) this.draggedDuringPointer = true;
+    });
+
+    // Push the gizmo's live transform back into the store as the user drags.
+    this.gizmo.addEventListener('objectChange', () => this.writeBackTransform());
+
+    // r166+ exposes the visual via getHelper(); older builds are Object3Ds.
+    this.gizmoHelper = (
+      typeof this.gizmo.getHelper === 'function' ? this.gizmo.getHelper() : this.gizmo
+    ) as THREE.Object3D;
+    this.scene.add(this.gizmoHelper);
+  }
+
+  setGizmoMode(mode: GizmoMode) {
+    this.gizmo.setMode(mode);
+  }
+
+  private writeBackTransform() {
+    const obj = this.gizmo.object;
+    if (!obj || !this.attachedId) return;
+    // Model stores a single uniform scale; take the X axis as the source.
+    this.onTransform(this.attachedId, {
+      x: obj.position.x,
+      y: obj.position.y,
+      z: obj.position.z,
+      rotX: obj.rotation.x * RAD,
+      rotY: obj.rotation.y * RAD,
+      rotZ: obj.rotation.z * RAD,
+      scale: obj.scale.x,
+    });
+  }
+
   private pointerStart = { x: 0, y: 0 };
   private onPointerDown = (e: PointerEvent) => {
     this.pointerStart = { x: e.clientX, y: e.clientY };
+    this.draggedDuringPointer = false;
     const up = (ue: PointerEvent) => {
       this.renderer.domElement.removeEventListener('pointerup', up);
       const dist = Math.hypot(ue.clientX - this.pointerStart.x, ue.clientY - this.pointerStart.y);
-      if (dist < 4) this.pickAt(ue);
+      // Skip selection if this pointer interaction was a gizmo drag.
+      if (dist < 4 && !this.draggedDuringPointer) this.pickAt(ue);
     };
     this.renderer.domElement.addEventListener('pointerup', up);
   };
@@ -149,6 +207,25 @@ export class SceneManager {
         this.entries.delete(id);
       }
     }
+
+    this.syncGizmo(elements, selectedId);
+  }
+
+  /** Attach the gizmo to the selected, editable element; detach otherwise. */
+  private syncGizmo(elements: Element[], selectedId: string | null) {
+    const sel = selectedId ? elements.find((e) => e.id === selectedId) : undefined;
+    const editable = sel && sel.visible && !sel.locked;
+    const targetId = editable ? sel.id : null;
+
+    if (targetId === this.attachedId) return;
+    this.attachedId = targetId;
+
+    if (targetId) {
+      const entry = this.entries.get(targetId);
+      if (entry) this.gizmo.attach(entry.mesh);
+    } else {
+      this.gizmo.detach();
+    }
   }
 
   private async rebuildTextGeometry(el: TextElement, entry: Entry) {
@@ -191,11 +268,16 @@ export class SceneManager {
     this.renderer.getSize(prevSize);
     const prevPixelRatio = this.renderer.getPixelRatio();
 
+    // Keep the transform gizmo out of the exported image.
+    const gizmoWasVisible = this.gizmoHelper.visible;
+    this.gizmoHelper.visible = false;
+
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(w, h, false);
     this.renderer.render(this.scene, this.camera);
     const url = this.renderer.domElement.toDataURL('image/png');
 
+    this.gizmoHelper.visible = gizmoWasVisible;
     this.renderer.setPixelRatio(prevPixelRatio);
     this.renderer.setSize(prevSize.x, prevSize.y, false);
     return url;
@@ -205,6 +287,8 @@ export class SceneManager {
     this.running = false;
     this.resizeObserver.disconnect();
     this.renderer.domElement.removeEventListener('pointerdown', this.onPointerDown);
+    this.gizmo.detach();
+    this.gizmo.dispose();
     this.controls.dispose();
     for (const entry of this.entries.values()) {
       entry.mesh.geometry.dispose();
