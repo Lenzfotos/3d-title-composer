@@ -45,6 +45,33 @@ export interface ImageData {
   bgRemoved: boolean;
 }
 
+// Properties that can be keyframed. Transform channels plus a couple of
+// material channels (used by the shimmer preset).
+export type AnimatableProperty =
+  | 'x'
+  | 'y'
+  | 'z'
+  | 'rotX'
+  | 'rotY'
+  | 'rotZ'
+  | 'scale'
+  | 'metalness'
+  | 'roughness';
+
+export interface Keyframe {
+  time: number; // seconds
+  value: number;
+}
+
+export interface Track {
+  property: AnimatableProperty;
+  keys: Keyframe[]; // sorted by time
+}
+
+export interface Animation {
+  tracks: Track[];
+}
+
 export interface ElementBase {
   id: string;
   type: ElementType;
@@ -54,6 +81,7 @@ export interface ElementBase {
   zOrder: number;
   locked: boolean;
   visible: boolean;
+  animation?: Animation;
 }
 
 export interface TextElement extends ElementBase {

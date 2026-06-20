@@ -13,6 +13,7 @@ import {
   type Transform,
 } from './types';
 import { DEFAULT_FONT_ID } from './fonts';
+import { buildPreset, type PresetName } from './animation/presets';
 
 // Images render as lit, untinted planes by default (white tint, matte finish).
 const IMAGE_MATERIAL: Material = { color: '#ffffff', metalness: 0, roughness: 0.85 };
@@ -38,6 +39,22 @@ interface SceneStore {
   setVisible: (id: string, visible: boolean) => void;
   setLocked: (id: string, locked: boolean) => void;
   reorder: (from: number, to: number) => void;
+
+  // Animation
+  animationMode: boolean;
+  duration: number;
+  playhead: number;
+  playing: boolean;
+  loop: boolean;
+  toggleAnimationMode: () => void;
+  setDuration: (d: number) => void;
+  setPlayhead: (t: number) => void;
+  play: () => void;
+  pause: () => void;
+  stop: () => void;
+  toggleLoop: () => void;
+  applyPreset: (id: string, name: PresetName) => void;
+  clearAnimation: (id: string) => void;
 
   selected: () => Element | undefined;
 }
@@ -157,6 +174,34 @@ export const useStore = create<SceneStore>((set, get) => ({
       next.splice(to, 0, moved);
       return { elements: next.map((e, i) => ({ ...e, zOrder: i })) };
     }),
+
+  // Animation
+  animationMode: false,
+  duration: 3,
+  playhead: 0,
+  playing: false,
+  loop: true,
+
+  toggleAnimationMode: () =>
+    set((s) => ({ animationMode: !s.animationMode, playing: false, playhead: 0 })),
+  setDuration: (d) => set({ duration: Math.max(0.1, d) }),
+  setPlayhead: (t) => set({ playhead: t }),
+  play: () => set({ playing: true }),
+  pause: () => set({ playing: false }),
+  stop: () => set({ playing: false, playhead: 0 }),
+  toggleLoop: () => set((s) => ({ loop: !s.loop })),
+
+  applyPreset: (id, name) =>
+    set((s) => ({
+      elements: patchElement(s.elements, id, (el) => ({
+        ...el,
+        animation: buildPreset(name, s.duration),
+      })),
+    })),
+  clearAnimation: (id) =>
+    set((s) => ({
+      elements: patchElement(s.elements, id, (el) => ({ ...el, animation: undefined })),
+    })),
 
   selected: () => {
     const { elements, selectedId } = get();

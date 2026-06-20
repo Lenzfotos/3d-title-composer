@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import type { Element, ImageElement, TextElement, Transform } from '../types';
+import type { AnimatableProperty, Element, ImageElement, TextElement, Transform } from '../types';
+import type { AnimatedValues } from '../animation/evaluate';
 import { buildTextGeometry, loadFont } from './textGeometry';
 import { buildAlphaGeometry, buildSvgGeometry } from '../image/extrude';
 import { loadTexture } from './textures';
@@ -36,6 +37,9 @@ export class SceneManager {
   private attachedId: string | null = null;
   private draggedDuringPointer = false;
   private entries = new Map<string, Entry>();
+  private elementsById = new Map<string, Element>(); // base state from last sync
+  private lastSelectedId: string | null = null;
+  private animating = false;
   private raycaster = new THREE.Raycaster();
   private host: HTMLElement;
   private running = true;
@@ -172,6 +176,8 @@ export class SceneManager {
 
   /** Reconcile the Three scene with the element list from the store. */
   sync(elements: Element[], selectedId: string | null) {
+    this.elementsById = new Map(elements.map((el) => [el.id, el]));
+    this.lastSelectedId = selectedId;
     const seen = new Set<string>();
 
     for (const el of elements) {
@@ -322,6 +328,36 @@ export class SceneManager {
     const ns = el.material.normalScale ?? 1;
     mat.normalScale.set(ns, ns);
     mat.needsUpdate = true;
+  }
+
+  /** Apply evaluated animation values over base state (playback / scrubbing). */
+  applyAnimatedValues(overrides: Map<string, AnimatedValues>) {
+    this.animating = true;
+    for (const [id, entry] of this.entries) {
+      const base = this.elementsById.get(id);
+      if (!base) continue;
+      const ov: AnimatedValues = overrides.get(id) ?? {};
+      const g = (p: AnimatableProperty, fallback: number) => ov[p] ?? fallback;
+      const t = base.transform;
+      entry.mesh.position.set(g('x', t.x), g('y', t.y), g('z', t.z));
+      entry.mesh.rotation.set(g('rotX', t.rotX) * DEG, g('rotY', t.rotY) * DEG, g('rotZ', t.rotZ) * DEG);
+      entry.mesh.scale.setScalar(g('scale', t.scale));
+      const mat = entry.mesh.material as THREE.MeshStandardMaterial;
+      mat.metalness = g('metalness', base.material.metalness);
+      mat.roughness = g('roughness', base.material.roughness);
+    }
+  }
+
+  /** Restore base transform/material once playback stops or mode is left. */
+  clearAnimatedValues() {
+    if (!this.animating) return;
+    this.animating = false;
+    for (const [id, entry] of this.entries) {
+      const base = this.elementsById.get(id);
+      if (!base) continue;
+      this.applyTransform(entry.mesh, base);
+      this.applyMaterial(entry.mesh, base, this.lastSelectedId === id);
+    }
   }
 
   /** Apply/clear color + normal maps, loading lazily and ignoring stale loads. */

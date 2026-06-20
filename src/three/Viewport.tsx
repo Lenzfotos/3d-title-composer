@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { AddImageButton } from '../panels/AddImageButton';
+import { computeOverrides } from '../animation/evaluate';
 import { SceneManager, type GizmoMode } from './SceneManager';
 
 const MODES: { mode: GizmoMode; label: string; key: string }[] = [
@@ -39,6 +40,41 @@ export function Viewport() {
       manager.dispose();
       managerRef.current = null;
     };
+  }, []);
+
+  // Animation playback: a continuous rAF that advances the playhead while
+  // playing and pushes evaluated overrides onto the scene (reads the store
+  // imperatively to avoid a React re-render per frame).
+  useEffect(() => {
+    let raf = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = (now - last) / 1000;
+      last = now;
+      const st = useStore.getState();
+      const manager = managerRef.current;
+      if (manager) {
+        if (st.animationMode) {
+          if (st.playing) {
+            let t = st.playhead + dt;
+            if (t >= st.duration) {
+              if (st.loop) t = st.duration > 0 ? t % st.duration : 0;
+              else {
+                t = st.duration;
+                st.pause();
+              }
+            }
+            st.setPlayhead(t);
+          }
+          manager.applyAnimatedValues(computeOverrides(st.elements, useStore.getState().playhead));
+        } else {
+          manager.clearAnimatedValues();
+        }
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
   }, []);
 
   // Keyboard shortcuts for gizmo mode (W/E/R), ignoring text inputs.
