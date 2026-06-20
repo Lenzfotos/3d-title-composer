@@ -4,6 +4,7 @@ import { Slider } from './Slider';
 import { ExportControls } from './ExportControls';
 import { MaterialControls } from './MaterialControls';
 import { TransformControlsPanel } from './TransformControlsPanel';
+import { ReliefControls } from './ReliefControls';
 import type { ImageElement, TextElement } from '../types';
 
 export function ControlPanel() {
@@ -38,9 +39,11 @@ function ImageControls({ element }: { element: ImageElement }) {
 
       <p className="muted small">
         {image.sourceType === 'opaque'
-          ? 'Relief, outline extrude and background removal arrive in the next steps.'
-          : 'Outline extrude and relief arrive in the next steps.'}
+          ? 'Outline extrude and background removal arrive in the next steps.'
+          : 'Outline extrude arrives in the next step.'}
       </p>
+
+      <ReliefControls element={element} />
 
       <h3>Material</h3>
       <MaterialControls id={id} material={material} />

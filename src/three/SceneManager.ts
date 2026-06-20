@@ -288,6 +288,8 @@ export class SceneManager {
     mat.roughness = el.material.roughness;
     mat.emissive.set(selected ? 0x223355 : 0x000000);
     mat.emissiveIntensity = selected ? 0.6 : 0;
+    const ns = el.material.normalScale ?? 1;
+    mat.normalScale.set(ns, ns);
     mat.needsUpdate = true;
   }
 

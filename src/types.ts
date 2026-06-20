@@ -25,6 +25,7 @@ export interface Material {
   roughness: number;
   texture?: string;
   normalMap?: string;
+  normalScale?: number; // relief intensity; negative debosses
 }
 
 export interface TextData {

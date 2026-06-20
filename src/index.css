@@ -202,6 +202,9 @@ button.swatch:hover { transform: scale(1.08); }
 }
 .layers-add { display: flex; gap: 4px; }
 
+.toggle { display: flex; align-items: center; gap: 8px; cursor: pointer; margin-bottom: 8px; }
+.toggle input { accent-color: var(--accent); width: 14px; height: 14px; }
+
 /* Layers */
 .layers-head { display: flex; align-items: center; justify-content: space-between; }
 .layer-list { list-style: none; margin: 8px 0 0; padding: 0; }
