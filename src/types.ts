@@ -59,6 +59,7 @@ export type AnimatableProperty =
   | 'roughness';
 
 export interface Keyframe {
+  id: string;
   time: number; // seconds
   value: number;
 }

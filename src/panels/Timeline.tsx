@@ -3,6 +3,7 @@ import { useStore } from '../store';
 import { PRESETS } from '../animation/presets';
 import { getManager } from '../three/handle';
 import { isWebMSupported, recordCanvas, downloadBlob } from '../export/webm';
+import { KeyframeEditor } from './KeyframeEditor';
 import type { Element } from '../types';
 
 export function Timeline() {
@@ -158,7 +159,6 @@ function SelectedTracks({
   onClear: () => void;
 }) {
   const tracks = element.animation?.tracks ?? [];
-  const pct = (t: number) => `${Math.min(100, Math.max(0, (t / Math.max(duration, 0.001)) * 100))}%`;
 
   return (
     <>
@@ -171,26 +171,12 @@ function SelectedTracks({
         ))}
         {tracks.length > 0 && (
           <button className="ghost small-btn" onClick={onClear}>
-            Clear
+            Clear all
           </button>
         )}
       </div>
 
-      {tracks.length === 0 && <p className="muted small">No keyframes. Apply a preset to animate.</p>}
-
-      <div className="track-rows">
-        {tracks.map((track) => (
-          <div key={track.property} className="track-row">
-            <span className="track-name">{track.property}</span>
-            <div className="track-lane">
-              <div className="playhead-line" style={{ left: pct(playhead) }} />
-              {track.keys.map((k, i) => (
-                <span key={i} className="keyframe" style={{ left: pct(k.time) }} title={`${k.time}s → ${k.value}`} />
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
+      <KeyframeEditor element={element} duration={duration} playhead={playhead} />
     </>
   );
 }

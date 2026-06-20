@@ -14,6 +14,8 @@ import {
 } from './types';
 import { DEFAULT_FONT_ID } from './fonts';
 import { buildPreset, type PresetName } from './animation/presets';
+import { uid } from './util/id';
+import type { AnimatableProperty, Track } from './types';
 
 // Images render as lit, untinted planes by default (white tint, matte finish).
 const IMAGE_MATERIAL: Material = { color: '#ffffff', metalness: 0, roughness: 0.85 };
@@ -56,6 +58,13 @@ interface SceneStore {
   applyPreset: (id: string, name: PresetName) => void;
   clearAnimation: (id: string) => void;
 
+  // Manual keyframe editing
+  addKeyframe: (id: string, property: AnimatableProperty, time: number, value: number) => void;
+  addTrack: (id: string, property: AnimatableProperty, time: number, value: number) => void;
+  moveKeyframe: (id: string, property: AnimatableProperty, keyId: string, time: number) => void;
+  setKeyframeValue: (id: string, property: AnimatableProperty, keyId: string, value: number) => void;
+  removeKeyframe: (id: string, property: AnimatableProperty, keyId: string) => void;
+
   selected: () => Element | undefined;
 }
 
@@ -65,6 +74,30 @@ function patchElement(
   fn: (el: Element) => Element,
 ): Element[] {
   return elements.map((el) => (el.id === id ? fn(el) : el));
+}
+
+const clampTime = (t: number, duration: number) => Math.min(duration, Math.max(0, t));
+
+function ensureTrack(tracks: Track[], property: AnimatableProperty): Track {
+  let track = tracks.find((t) => t.property === property);
+  if (!track) {
+    track = { property, keys: [] };
+    tracks.push(track);
+  }
+  return track;
+}
+
+/**
+ * Apply a mutation to a deep copy of an element's animation tracks, then drop
+ * any empty tracks and clear the animation entirely when none remain.
+ */
+function editTracks(el: Element, fn: (tracks: Track[]) => Track[]): Element {
+  const copy: Track[] = (el.animation?.tracks ?? []).map((t) => ({
+    property: t.property,
+    keys: t.keys.map((k) => ({ ...k })),
+  }));
+  const next = fn(copy).filter((t) => t.keys.length > 0);
+  return { ...el, animation: next.length ? { tracks: next } : undefined };
 }
 
 export const useStore = create<SceneStore>((set, get) => ({
@@ -201,6 +234,66 @@ export const useStore = create<SceneStore>((set, get) => ({
   clearAnimation: (id) =>
     set((s) => ({
       elements: patchElement(s.elements, id, (el) => ({ ...el, animation: undefined })),
+    })),
+
+  addKeyframe: (id, property, time, value) =>
+    set((s) => ({
+      elements: patchElement(s.elements, id, (el) =>
+        editTracks(el, (tracks) => {
+          const track = ensureTrack(tracks, property);
+          track.keys.push({ id: uid('k'), time: clampTime(time, s.duration), value });
+          track.keys.sort((a, b) => a.time - b.time);
+          return tracks;
+        }),
+      ),
+    })),
+
+  addTrack: (id, property, time, value) =>
+    set((s) => ({
+      elements: patchElement(s.elements, id, (el) =>
+        editTracks(el, (tracks) => {
+          if (tracks.some((t) => t.property === property)) return tracks; // already exists
+          tracks.push({ property, keys: [{ id: uid('k'), time: clampTime(time, s.duration), value }] });
+          return tracks;
+        }),
+      ),
+    })),
+
+  moveKeyframe: (id, property, keyId, time) =>
+    set((s) => ({
+      elements: patchElement(s.elements, id, (el) =>
+        editTracks(el, (tracks) => {
+          const track = tracks.find((t) => t.property === property);
+          const key = track?.keys.find((k) => k.id === keyId);
+          if (key) {
+            key.time = clampTime(time, s.duration);
+            track!.keys.sort((a, b) => a.time - b.time);
+          }
+          return tracks;
+        }),
+      ),
+    })),
+
+  setKeyframeValue: (id, property, keyId, value) =>
+    set((s) => ({
+      elements: patchElement(s.elements, id, (el) =>
+        editTracks(el, (tracks) => {
+          const key = tracks.find((t) => t.property === property)?.keys.find((k) => k.id === keyId);
+          if (key) key.value = value;
+          return tracks;
+        }),
+      ),
+    })),
+
+  removeKeyframe: (id, property, keyId) =>
+    set((s) => ({
+      elements: patchElement(s.elements, id, (el) =>
+        editTracks(el, (tracks) => {
+          const track = tracks.find((t) => t.property === property);
+          if (track) track.keys = track.keys.filter((k) => k.id !== keyId);
+          return tracks;
+        }),
+      ),
     })),
 
   selected: () => {

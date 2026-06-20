@@ -1,4 +1,5 @@
-import type { Animation, Track } from '../types';
+import type { Animation, Keyframe, Track } from '../types';
+import { uid } from '../util/id';
 
 export type PresetName = 'spin' | 'rise' | 'shimmer';
 
@@ -7,6 +8,8 @@ export const PRESETS: { name: PresetName; label: string }[] = [
   { name: 'rise', label: 'Rise' },
   { name: 'shimmer', label: 'Shimmer' },
 ];
+
+const k = (time: number, value: number): Keyframe => ({ id: uid('k'), time, value });
 
 /**
  * Build a keyframe animation for a preset, scaled to `duration` seconds.
@@ -19,35 +22,21 @@ export function buildPreset(name: PresetName, duration: number): Animation {
 
   switch (name) {
     case 'spin':
-      tracks = [{ property: 'rotY', keys: [{ time: 0, value: 0 }, { time: d, value: 360 }] }];
+      tracks = [{ property: 'rotY', keys: [k(0, 0), k(d, 360)] }];
       break;
 
     case 'rise':
       tracks = [
-        { property: 'y', keys: [{ time: 0, value: -1.5 }, { time: d * 0.6, value: 0 }] },
-        { property: 'scale', keys: [{ time: 0, value: 0.6 }, { time: d * 0.6, value: 1 }] },
+        { property: 'y', keys: [k(0, -1.5), k(d * 0.6, 0)] },
+        { property: 'scale', keys: [k(0, 0.6), k(d * 0.6, 1)] },
       ];
       break;
 
     case 'shimmer':
       tracks = [
-        {
-          property: 'roughness',
-          keys: [
-            { time: 0, value: 0.5 },
-            { time: d * 0.5, value: 0.05 },
-            { time: d, value: 0.5 },
-          ],
-        },
-        {
-          property: 'metalness',
-          keys: [
-            { time: 0, value: 0.6 },
-            { time: d * 0.5, value: 1 },
-            { time: d, value: 0.6 },
-          ],
-        },
-        { property: 'rotY', keys: [{ time: 0, value: -8 }, { time: d * 0.5, value: 8 }, { time: d, value: -8 }] },
+        { property: 'roughness', keys: [k(0, 0.5), k(d * 0.5, 0.05), k(d, 0.5)] },
+        { property: 'metalness', keys: [k(0, 0.6), k(d * 0.5, 1), k(d, 0.6)] },
+        { property: 'rotY', keys: [k(0, -8), k(d * 0.5, 8), k(d, -8)] },
       ];
       break;
   }

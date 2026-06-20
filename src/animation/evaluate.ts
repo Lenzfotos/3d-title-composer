@@ -32,6 +32,18 @@ export function evaluateAnimation(animation: Animation, time: number): AnimatedV
   return out;
 }
 
+/** The element's un-animated value for a property (the keyframe default). */
+export function baseValue(el: Element, property: AnimatableProperty): number {
+  switch (property) {
+    case 'metalness':
+      return el.material.metalness;
+    case 'roughness':
+      return el.material.roughness;
+    default:
+      return el.transform[property];
+  }
+}
+
 /** Per-element animated values at `time`, only for elements that have tracks. */
 export function computeOverrides(elements: Element[], time: number): Map<string, AnimatedValues> {
   const map = new Map<string, AnimatedValues>();
