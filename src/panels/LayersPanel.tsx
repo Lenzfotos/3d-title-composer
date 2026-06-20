@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useStore } from '../store';
+import { AddImageButton } from './AddImageButton';
 
 export function LayersPanel() {
   const elements = useStore((s) => s.elements);
@@ -20,9 +21,12 @@ export function LayersPanel() {
     <aside className="panel layers">
       <div className="layers-head">
         <h2>Layers</h2>
-        <button className="ghost" onClick={() => addText()}>
-          ＋ Text
-        </button>
+        <div className="layers-add">
+          <button className="ghost" onClick={() => addText()}>
+            ＋ Text
+          </button>
+          <AddImageButton className="ghost" />
+        </div>
       </div>
 
       {elements.length === 0 && <p className="muted">No elements yet.</p>}
@@ -42,7 +46,14 @@ export function LayersPanel() {
             onClick={() => select(el.id)}
           >
             <span className="layer-name">
-              {el.type === 'text' ? el.text.content.split('\n')[0] || '(empty)' : 'Image'}
+              {el.type === 'text' ? (
+                el.text.content.split('\n')[0] || '(empty)'
+              ) : (
+                <>
+                  <img className="layer-thumb" src={el.image.src} alt="" />
+                  Image
+                </>
+              )}
             </span>
             <span className="layer-actions">
               <button

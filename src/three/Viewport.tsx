@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
+import { AddImageButton } from '../panels/AddImageButton';
 import { SceneManager, type GizmoMode } from './SceneManager';
 
 const MODES: { mode: GizmoMode; label: string; key: string }[] = [
@@ -83,7 +84,10 @@ export function Viewport() {
       {!hasElements && (
         <div className="viewport-empty">
           <p>Nothing here yet.</p>
-          <button onClick={() => addText()}>＋ Text</button>
+          <div className="empty-actions">
+            <button onClick={() => addText()}>＋ Text</button>
+            <AddImageButton />
+          </div>
         </div>
       )}
     </div>

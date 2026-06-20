@@ -3,19 +3,53 @@ import { FONTS } from '../fonts';
 import { Slider } from './Slider';
 import { ExportControls } from './ExportControls';
 import { MaterialControls } from './MaterialControls';
-import type { TextElement } from '../types';
+import { TransformControlsPanel } from './TransformControlsPanel';
+import type { ImageElement, TextElement } from '../types';
 
 export function ControlPanel() {
   const element = useStore((s) => s.elements.find((e) => e.id === s.selectedId));
 
   if (!element) return <SceneControls />;
   if (element.type === 'text') return <TextControls key={element.id} element={element} />;
+  return <ImageControls key={element.id} element={element} />;
+}
 
-  // Image controls land in a later build step.
+const SOURCE_LABEL: Record<ImageElement['image']['sourceType'], string> = {
+  svg: 'SVG (vector)',
+  'png-alpha': 'PNG · has transparency',
+  opaque: 'Opaque image',
+};
+
+function ImageControls({ element }: { element: ImageElement }) {
+  const id = element.id;
+  const { image, material } = element;
+
   return (
     <aside className="panel">
       <h2>Image</h2>
-      <p className="muted">Image controls coming in a later step.</p>
+
+      <div className="image-head">
+        <img className="image-thumb" src={image.src} alt="" />
+        <div>
+          <span className="badge">{SOURCE_LABEL[image.sourceType]}</span>
+          <p className="muted small">Flat-on-plane · lit &amp; tiltable. Use the gizmo or sliders.</p>
+        </div>
+      </div>
+
+      <p className="muted small">
+        {image.sourceType === 'opaque'
+          ? 'Relief, outline extrude and background removal arrive in the next steps.'
+          : 'Outline extrude and relief arrive in the next steps.'}
+      </p>
+
+      <h3>Material</h3>
+      <MaterialControls id={id} material={material} />
+
+      <h3>Transform</h3>
+      <TransformControlsPanel id={id} transform={element.transform} />
+
+      <h3>Export</h3>
+      <ExportControls />
     </aside>
   );
 }
@@ -35,9 +69,8 @@ function SceneControls() {
 function TextControls({ element }: { element: TextElement }) {
   const updateText = useStore((s) => s.updateText);
   const updateDepth = useStore((s) => s.updateDepth);
-  const updateTransform = useStore((s) => s.updateTransform);
   const id = element.id;
-  const { text, depth, material, transform } = element;
+  const { text, depth, material } = element;
 
   return (
     <aside className="panel">
@@ -88,12 +121,7 @@ function TextControls({ element }: { element: TextElement }) {
       <MaterialControls id={id} material={material} />
 
       <h3>Transform</h3>
-      <Slider label="Pos X" value={transform.x} min={-5} max={5} step={0.05} onChange={(v) => updateTransform(id, { x: v })} />
-      <Slider label="Pos Y" value={transform.y} min={-5} max={5} step={0.05} onChange={(v) => updateTransform(id, { y: v })} />
-      <Slider label="Rotate X" value={transform.rotX} min={-180} max={180} step={1} onChange={(v) => updateTransform(id, { rotX: v })} />
-      <Slider label="Rotate Y" value={transform.rotY} min={-180} max={180} step={1} onChange={(v) => updateTransform(id, { rotY: v })} />
-      <Slider label="Rotate Z" value={transform.rotZ} min={-180} max={180} step={1} onChange={(v) => updateTransform(id, { rotZ: v })} />
-      <Slider label="Scale" value={transform.scale} min={0.1} max={4} step={0.05} onChange={(v) => updateTransform(id, { scale: v })} />
+      <TransformControlsPanel id={id} transform={element.transform} />
 
       <h3>Export</h3>
       <ExportControls />

@@ -5,12 +5,17 @@ import {
   DEFAULT_TRANSFORM,
   type Depth,
   type Element,
+  type ImageData,
+  type ImageElement,
   type Material,
   type TextData,
   type TextElement,
   type Transform,
 } from './types';
 import { DEFAULT_FONT_ID } from './fonts';
+
+// Images render as lit, untinted planes by default (white tint, matte finish).
+const IMAGE_MATERIAL: Material = { color: '#ffffff', metalness: 0, roughness: 0.85 };
 
 let counter = 0;
 const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${counter++}`;
@@ -20,6 +25,7 @@ interface SceneStore {
   selectedId: string | null;
 
   addText: () => string;
+  addImage: (data: Omit<ImageData, 'bgRemoved'>) => string;
   removeElement: (id: string) => void;
   select: (id: string | null) => void;
 
@@ -65,6 +71,23 @@ export const useStore = create<SceneStore>((set, get) => ({
         lineHeight: 1.2,
         align: 'center',
       },
+    };
+    set((s) => ({ elements: [...s.elements, el], selectedId: id }));
+    return id;
+  },
+
+  addImage: (data) => {
+    const id = newId('image');
+    const el: ImageElement = {
+      id,
+      type: 'image',
+      transform: { ...DEFAULT_TRANSFORM },
+      depth: { ...DEFAULT_DEPTH },
+      material: { ...IMAGE_MATERIAL },
+      zOrder: get().elements.length,
+      locked: false,
+      visible: true,
+      image: { ...data, bgRemoved: false },
     };
     set((s) => ({ elements: [...s.elements, el], selectedId: id }));
     return id;

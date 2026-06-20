@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import type { Element, TextElement, Transform } from '../types';
+import type { Element, ImageElement, TextElement, Transform } from '../types';
 import { buildTextGeometry, loadFont } from './textGeometry';
 import { loadTexture } from './textures';
 import { fontUrl } from '../fonts';
@@ -200,6 +200,12 @@ export class SceneManager {
           entry.signature = sig;
           this.rebuildTextGeometry(el, entry);
         }
+      } else {
+        const sig = el.image.src; // flat-plane signature; extends with mode later
+        if (sig !== entry.signature) {
+          entry.signature = sig;
+          this.rebuildImagePlane(el, entry);
+        }
       }
     }
 
@@ -246,6 +252,28 @@ export class SceneManager {
     }
   }
 
+  /** Flat-on-plane: a lit, aspect-correct plane textured with the image. */
+  private async rebuildImagePlane(el: ImageElement, entry: Entry) {
+    const token = ++entry.buildToken;
+    try {
+      const tex = await loadTexture(el.image.src, true);
+      if (entry.buildToken !== token) return; // superseded
+      const aspect = el.image.aspect || 1;
+      const old = entry.mesh.geometry;
+      entry.mesh.geometry = new THREE.PlaneGeometry(aspect, 1);
+      old.dispose();
+
+      const mat = entry.mesh.material as THREE.MeshStandardMaterial;
+      mat.map = tex;
+      mat.transparent = true;
+      mat.alphaTest = 0.01;
+      mat.side = THREE.DoubleSide; // tilting should show the back face
+      mat.needsUpdate = true;
+    } catch (err) {
+      console.error('Image plane build failed', err);
+    }
+  }
+
   private applyTransform(mesh: THREE.Mesh, el: Element) {
     const t = el.transform;
     mesh.position.set(t.x, t.y, t.z);
@@ -267,18 +295,22 @@ export class SceneManager {
   private applyTextures(entry: Entry, el: Element) {
     const mat = entry.mesh.material as THREE.MeshStandardMaterial;
 
-    const tex = el.material.texture;
-    if (tex !== entry.texUrl) {
-      entry.texUrl = tex;
-      if (tex) {
-        loadTexture(tex, true).then((t) => {
-          if (entry.texUrl !== tex) return; // superseded
-          mat.map = t;
+    // Color map: text uses the user's uploaded texture. Image elements get their
+    // map from their own src (set in rebuildImagePlane), so skip them here.
+    if (el.type === 'text') {
+      const tex = el.material.texture;
+      if (tex !== entry.texUrl) {
+        entry.texUrl = tex;
+        if (tex) {
+          loadTexture(tex, true).then((t) => {
+            if (entry.texUrl !== tex) return; // superseded
+            mat.map = t;
+            mat.needsUpdate = true;
+          });
+        } else {
+          mat.map = null;
           mat.needsUpdate = true;
-        });
-      } else {
-        mat.map = null;
-        mat.needsUpdate = true;
+        }
       }
     }
 

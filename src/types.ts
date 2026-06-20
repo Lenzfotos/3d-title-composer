@@ -38,6 +38,7 @@ export interface TextData {
 export interface ImageData {
   src: string;
   sourceType: 'svg' | 'png-alpha' | 'opaque';
+  aspect: number; // natural width / height, for flat-plane sizing
   silhouettePath?: string;
   bgRemoved: boolean;
 }

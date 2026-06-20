@@ -2,6 +2,7 @@ import { useState } from 'react';
 import ColorThief from 'colorthief';
 import { useStore } from '../store';
 import { Slider } from './Slider';
+import { readFileAsDataURL } from '../util/file';
 import type { Material } from '../types';
 
 interface Preset {
@@ -18,15 +19,6 @@ const PRESETS: Preset[] = [
   { label: 'Glossy', metalness: 0, roughness: 0.15 },
   { label: 'Matte', metalness: 0, roughness: 0.85 },
 ];
-
-function readFileAsDataURL(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
 
 function rgbToHex([r, g, b]: [number, number, number]): string {
   return '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('');
