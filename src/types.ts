@@ -40,6 +40,7 @@ export interface ImageData {
   src: string;
   sourceType: 'svg' | 'png-alpha' | 'opaque';
   aspect: number; // natural width / height, for flat-plane sizing
+  mode: 'flat' | 'extrude';
   silhouettePath?: string;
   bgRemoved: boolean;
 }

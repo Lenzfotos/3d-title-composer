@@ -22,8 +22,13 @@ const SOURCE_LABEL: Record<ImageElement['image']['sourceType'], string> = {
 };
 
 function ImageControls({ element }: { element: ImageElement }) {
+  const updateImage = useStore((s) => s.updateImage);
+  const updateDepth = useStore((s) => s.updateDepth);
   const id = element.id;
-  const { image, material } = element;
+  const { image, material, depth } = element;
+
+  const canExtrude = image.sourceType !== 'opaque';
+  const extruding = image.mode === 'extrude';
 
   return (
     <aside className="panel">
@@ -33,17 +38,36 @@ function ImageControls({ element }: { element: ImageElement }) {
         <img className="image-thumb" src={image.src} alt="" />
         <div>
           <span className="badge">{SOURCE_LABEL[image.sourceType]}</span>
-          <p className="muted small">Flat-on-plane · lit &amp; tiltable. Use the gizmo or sliders.</p>
+          <p className="muted small">Lit &amp; tiltable. Use the gizmo or sliders.</p>
         </div>
       </div>
 
-      <p className="muted small">
-        {image.sourceType === 'opaque'
-          ? 'Outline extrude and background removal arrive in the next steps.'
-          : 'Outline extrude arrives in the next step.'}
-      </p>
+      <h3>Geometry</h3>
+      {canExtrude ? (
+        <>
+          <div className="seg">
+            <button className={!extruding ? 'active' : ''} onClick={() => updateImage(id, { mode: 'flat' })}>
+              Flat
+            </button>
+            <button className={extruding ? 'active' : ''} onClick={() => updateImage(id, { mode: 'extrude' })}>
+              {image.sourceType === 'svg' ? 'Extrude paths' : 'Extrude outline'}
+            </button>
+          </div>
+          {extruding && (
+            <>
+              <Slider label="Extrude" value={depth.extrude} min={0.02} max={1.5} step={0.01} onChange={(v) => updateDepth(id, { extrude: v })} />
+              <Slider label="Bevel" value={depth.bevel} min={0} max={0.2} step={0.005} onChange={(v) => updateDepth(id, { bevel: v })} />
+              <p className="muted small">Solid 3D form from the silhouette — the image texture is dropped.</p>
+            </>
+          )}
+        </>
+      ) : (
+        <p className="muted small">
+          Opaque image — flat only. Background removal (a later step) will unlock outline extrude.
+        </p>
+      )}
 
-      <ReliefControls element={element} />
+      {!extruding && <ReliefControls element={element} />}
 
       <h3>Material</h3>
       <MaterialControls id={id} material={material} />

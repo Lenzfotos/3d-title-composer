@@ -25,7 +25,7 @@ interface SceneStore {
   selectedId: string | null;
 
   addText: () => string;
-  addImage: (data: Omit<ImageData, 'bgRemoved'>) => string;
+  addImage: (data: Omit<ImageData, 'bgRemoved' | 'mode'>) => string;
   removeElement: (id: string) => void;
   select: (id: string | null) => void;
 
@@ -33,6 +33,7 @@ interface SceneStore {
   updateDepth: (id: string, patch: Partial<Depth>) => void;
   updateMaterial: (id: string, patch: Partial<Material>) => void;
   updateText: (id: string, patch: Partial<TextData>) => void;
+  updateImage: (id: string, patch: Partial<ImageData>) => void;
 
   setVisible: (id: string, visible: boolean) => void;
   setLocked: (id: string, locked: boolean) => void;
@@ -87,7 +88,7 @@ export const useStore = create<SceneStore>((set, get) => ({
       zOrder: get().elements.length,
       locked: false,
       visible: true,
-      image: { ...data, bgRemoved: false },
+      image: { ...data, mode: 'flat', bgRemoved: false },
     };
     set((s) => ({ elements: [...s.elements, el], selectedId: id }));
     return id;
@@ -129,6 +130,13 @@ export const useStore = create<SceneStore>((set, get) => ({
     set((s) => ({
       elements: patchElement(s.elements, id, (el) =>
         el.type === 'text' ? { ...el, text: { ...el.text, ...patch } } : el,
+      ),
+    })),
+
+  updateImage: (id, patch) =>
+    set((s) => ({
+      elements: patchElement(s.elements, id, (el) =>
+        el.type === 'image' ? { ...el, image: { ...el.image, ...patch } } : el,
       ),
     })),
 

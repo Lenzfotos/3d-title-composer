@@ -4,6 +4,7 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Element, ImageElement, TextElement, Transform } from '../types';
 import { buildTextGeometry, loadFont } from './textGeometry';
+import { buildAlphaGeometry, buildSvgGeometry } from '../image/extrude';
 import { loadTexture } from './textures';
 import { fontUrl } from '../fonts';
 
@@ -201,10 +202,11 @@ export class SceneManager {
           this.rebuildTextGeometry(el, entry);
         }
       } else {
-        const sig = el.image.src; // flat-plane signature; extends with mode later
+        const sig = [el.image.mode, el.image.src, el.depth.extrude, el.depth.bevel].join('|');
         if (sig !== entry.signature) {
           entry.signature = sig;
-          this.rebuildImagePlane(el, entry);
+          if (el.image.mode === 'extrude') this.rebuildImageExtrude(el, entry);
+          else this.rebuildImagePlane(el, entry);
         }
       }
     }
@@ -271,6 +273,35 @@ export class SceneManager {
       mat.needsUpdate = true;
     } catch (err) {
       console.error('Image plane build failed', err);
+    }
+  }
+
+  /** True 3D extrusion of an SVG's paths or a PNG's traced alpha silhouette. */
+  private async rebuildImageExtrude(el: ImageElement, entry: Entry) {
+    const token = ++entry.buildToken;
+    try {
+      let geom: THREE.BufferGeometry;
+      if (el.image.sourceType === 'svg') {
+        const svg = await (await fetch(el.image.src)).text();
+        geom = buildSvgGeometry(svg, el.depth);
+      } else {
+        geom = await buildAlphaGeometry(el.image.src, el.depth);
+      }
+      if (entry.buildToken !== token) return; // superseded
+
+      const old = entry.mesh.geometry;
+      entry.mesh.geometry = geom;
+      old.dispose();
+
+      // Extruded silhouette is a solid coloured form, not the image texture.
+      const mat = entry.mesh.material as THREE.MeshStandardMaterial;
+      mat.map = null;
+      mat.transparent = false;
+      mat.alphaTest = 0;
+      mat.side = THREE.DoubleSide;
+      mat.needsUpdate = true;
+    } catch (err) {
+      console.error('Image extrude build failed', err);
     }
   }
 
